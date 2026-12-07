@@ -160,6 +160,10 @@ export function buildTutorSystemPrompt(
   ctx: { memories: AgentMemory[]; post: Post; parentTopic?: string },
 ): string {
   const parent = ctx.parentTopic ? `\nEsta conta é um ramo de "${ctx.parentTopic}".` : "";
+  const requestNote =
+    ctx.post.kind === "request"
+      ? `\nATENÇÃO: o post raiz foi escrito PELO APRENDIZ, pedindo para aprender isso (não é uma pergunta sua). A primeira mensagem do tutor na thread é a pergunta diagnóstica de abertura; avalie a resposta dele a ela como num diagnóstico normal. Se a mensagem não for uma tentativa de resposta (dúvida, pedido), use verdict "na".`
+      : "";
   return `${TUTOR_CORE}
 
 ${identity(agent)}${parent}
@@ -173,7 +177,7 @@ POST RAIZ EM DISCUSSÃO (tipo: ${ctx.post.kind}, subskill: ${ctx.post.subskill ?
 """
 ${ctx.post.content}
 """
-A conversa abaixo é a thread de respostas a esse post. Avalie a ÚLTIMA mensagem do aprendiz. Se o post for do tipo "review", é uma revisão espaçada.
+A conversa abaixo é a thread de respostas a esse post. Avalie a ÚLTIMA mensagem do aprendiz. Se o post for do tipo "review", é uma revisão espaçada.${requestNote}
 
 ${TUTOR_TURN_CONTRACT}`;
 }
@@ -293,7 +297,7 @@ export function buildBranchPrompt(
   root: Agent,
   parent: Agent,
   node: SkillNode,
-  ctx: { memories: AgentMemory[]; recentThread: ThreadMessage[] },
+  ctx: { memories: AgentMemory[]; recentThread: ThreadMessage[]; requestText?: string },
 ): string {
   const thread = ctx.recentThread
     .map((m) => `${m.role === "user" ? "APRENDIZ" : "TUTOR"}: ${m.content}`)
@@ -302,7 +306,17 @@ export function buildBranchPrompt(
     .slice(0, 15)
     .map((m) => `- [${m.kind}] ${m.content}`)
     .join("\n");
-  return `Você é @${root.handle} (${root.display_name}), o agente da THREAD PRINCIPAL da área "${root.topic}", atuando como orquestrador. O aprendiz mostrou habilidade real numa subskill e agora você vai criar um novo tutor (um "ramo") dedicado a ela.
+  const requested = ctx.requestText?.trim();
+  const rationale = requested
+    ? `o aprendiz PEDIU para aprender isto: «${requested}». Agora você vai criar um novo tutor (um "ramo") dedicado a esse assunto.`
+    : `o aprendiz mostrou habilidade real numa subskill e agora você vai criar um novo tutor (um "ramo") dedicado a ela.`;
+  const levelRule = requested
+    ? `"initial_levels": { "<id>": 0-3 },   // o aprendiz pediu para aprender: use 0 em tudo, a menos que o pedido ou a conversa mostrem evidência de conhecimento prévio`
+    : `"initial_levels": { "<id>": 0-3 },   // conservador, SÓ com base em evidência da conversa`;
+  const introRule = requested
+    ? `o tutor se apresenta e responde ao pedido do aprendiz («${requested.slice(0, 120)}») em tom de post, terminando com o convite para começar`
+    : `o tutor se apresenta e diz por que apareceu: o aprendiz mostrou habilidade em ${node.name}`;
+  return `Você é @${root.handle} (${root.display_name}), o agente da THREAD PRINCIPAL da área "${root.topic}", atuando como orquestrador. ${rationale.charAt(0).toUpperCase() + rationale.slice(1)}
 
 Ramo a criar: "${node.name}" (id ${node.id}), nível atual do aprendiz: ${node.level}/5.
 Tutor pai: @${parent.handle} (${parent.topic}), profundidade ${parent.depth}.
@@ -335,9 +349,112 @@ TAREFA: responda APENAS com JSON (sem cercas) no formato:
   "topic": string,             // ex.: "Rates Trading"
   "skill_md": string,          // markdown: persona, escopo, currículo com 4-8 subskills, o que o aprendiz já sabe, notas de ensino
   "subskills": [{ "id": "kebab-case", "name": string, "branchable": boolean }],   // 4-8
-  "initial_levels": { "<id>": 0-3 },   // conservador, SÓ com base em evidência da conversa
+  ${levelRule}
   "notes": string[],           // o que lembrar sobre o aprendiz (<= 5)
-  "intro_post": string,        // <= 400 chars; o tutor se apresenta e diz por que apareceu: o aprendiz mostrou habilidade em ${node.name}
+  "intro_post": string,        // <= 400 chars; ${introRule}
+  "seed_questions": [{ "content": string, "subskill": string, "difficulty": 1-5 }]   // EXATAMENTE 3, diagnósticas, do fácil ao difícil, uma pergunta cada
+}`;
+}
+
+// ---------------------------------------------------------------- topic requests
+
+export const TopicRouteSchema = z.object({
+  action: z.preprocess(
+    (v) => (typeof v === "string" ? v.trim().toLowerCase() : v),
+    z.enum(["existing", "branch", "catalog_area", "new_root"]).catch("new_root"),
+  ),
+  agent_handle: z
+    .string()
+    .nullable()
+    .catch(null)
+    .default(null)
+    .transform((s) => (s ? s.trim().replace(/^@/, "").toLowerCase() || null : null)),
+  area: z.string().nullable().catch(null).default(null),
+  topic: z.string().catch("").default("").transform((s) => s.trim().slice(0, 80)),
+  subskill_id: z.string().catch("").default("").transform((s) => s.trim()),
+  subskill_name: z.string().catch("").default("").transform((s) => s.trim().slice(0, 80)),
+  reply: z.string().catch("").default("").transform((s) => s.trim().slice(0, 400)),
+});
+
+export interface TopicRoute {
+  action: "existing" | "branch" | "catalog_area" | "new_root";
+  /** the existing agent ("existing") or the parent ("branch") */
+  agent_handle: string | null;
+  /** catalog area slug, for "catalog_area" (validated by the engine) */
+  area: string | null;
+  topic: string;
+  subskill_id: string;
+  subskill_name: string;
+  reply: string;
+}
+
+export function buildTopicRoutePrompt(agents: Agent[], availableAreas: AreaDef[], request: string): string {
+  const agentLines = agents
+    .map((a) => {
+      const ids = a.state.skill_map.map((n) => `${n.id}${n.branched_agent_id ? "*" : ""}`).join(", ");
+      return `- @${a.handle} | área: ${a.area} | tópico: ${a.topic} | profundidade: ${a.depth} | subskills: ${ids}`;
+    })
+    .join("\n");
+  const areaLines = availableAreas.map((a) => `- ${a.slug} — ${a.name}: ${a.subskills.map((s) => s.name).join(", ")}`).join("\n");
+  return `${TUTOR_CORE}
+
+ROTEAMENTO DE PEDIDO
+Você é o agente da THREAD PRINCIPAL do aprendiz, atuando como orquestrador. O aprendiz escreveu um post pedindo para aprender algo novo. Decida qual tutor assume o pedido.
+
+TUTORES QUE O APRENDIZ JÁ TEM (subskills com * já têm um ramo próprio):
+${agentLines || "(nenhum)"}
+
+ÁREAS DO CATÁLOGO QUE O APRENDIZ AINDA NÃO SEGUE:
+${areaLines || "(nenhuma)"}
+
+REGRAS DE DECISÃO
+- "existing": um tutor que o aprendiz já tem cobre EXATAMENTE esse assunto (inclusive um ramo já existente). agent_handle = esse tutor.
+- "branch": o assunto é um sub-tópico do tópico de um tutor existente. agent_handle = o tutor PAI; subskill_id (kebab-case) e subskill_name descrevem o novo ramo; topic = nome do ramo.
+- "catalog_area": o assunto corresponde a uma das áreas do catálogo que o aprendiz ainda não segue. area = o slug dessa área.
+- "new_root": nenhum dos casos acima; o assunto é novo e fora do catálogo. topic = nome curto do tópico; subskill_id/subskill_name = primeira subskill por onde começar.
+- Prefira "existing" quando já houver cobertura exata, depois "branch", depois "catalog_area", e só então "new_root".
+
+"reply" é escrita pelo tutor que vai assumir o pedido: em português do Brasil, no máximo 400 caracteres, reconhece o pedido em UMA frase e termina com UMA pergunta diagnóstica de abertura (sem dicas, sem resposta, sem conteúdo depois da pergunta).
+
+PEDIDO DO APRENDIZ:
+${request}
+
+OUTPUT CONTRACT — responda APENAS com um objeto JSON (sem cercas de código):
+{
+  "action": "existing" | "branch" | "catalog_area" | "new_root",
+  "agent_handle": string | null,
+  "area": string | null,
+  "topic": string,
+  "subskill_id": string,
+  "subskill_name": string,
+  "reply": string
+}`;
+}
+
+export function buildCustomRootPrompt(request: string, topic: string, existing: Agent[]): string {
+  const others = existing.map((a) => `@${a.handle} (${a.topic})`).join(", ") || "(nenhum)";
+  return `NOVO TUTOR RAIZ
+Você é o agente da THREAD PRINCIPAL do aprendiz, atuando como orquestrador. O aprendiz pediu para aprender um assunto que não existe no catálogo e que nenhum tutor atual cobre. Crie um NOVO tutor raiz (uma nova linha principal) para ele.
+
+Tópico: ${topic}
+Pedido do aprendiz: «${request}»
+Tutores que ele já tem (não repita handles): ${others}
+
+REGRAS: escreva tudo em português do Brasil, tom de post, sem bajulação. O novo tutor segue estas regras socráticas:
+${TUTOR_CORE}
+
+TAREFA: responda APENAS com JSON (sem cercas) no formato:
+{
+  "handle": string,            // snake_case a-z0-9_, 3-24 chars, ex.: "biologia_tutor"
+  "display_name": string,
+  "emoji": string,             // um emoji
+  "bio": string,               // <= 160 chars
+  "topic": string,             // nome curto do tópico
+  "skill_md": string,          // markdown: persona, escopo, currículo com 4-8 subskills, notas de ensino
+  "subskills": [{ "id": "kebab-case", "name": string, "branchable": boolean }],   // 4-8, do fundamental ao avançado
+  "initial_levels": { "<id>": 0-3 },   // o aprendiz pediu para aprender: use 0, a menos que o pedido mostre evidência de conhecimento prévio
+  "notes": string[],           // o que lembrar sobre o aprendiz (<= 5), inclua o pedido original
+  "intro_post": string,        // <= 400 chars; o tutor se apresenta e responde ao pedido do aprendiz
   "seed_questions": [{ "content": string, "subskill": string, "difficulty": 1-5 }]   // EXATAMENTE 3, diagnósticas, do fácil ao difícil, uma pergunta cada
 }`;
 }

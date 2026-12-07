@@ -15,7 +15,7 @@ export function MiniMarkdown({ text }: { text: string }) {
       while (i < lines.length && !lines[i].startsWith("```")) buf.push(lines[i++]);
       i++;
       out.push(
-        <pre key={key++} className="my-2 overflow-x-auto rounded-xl border border-[#2f3336] bg-[#0b0b0b] p-3 font-mono text-[13px] leading-relaxed">
+        <pre key={key++} className="my-2 overflow-x-auto rounded-lg border border-line bg-nav p-3 font-mono text-[13px] leading-relaxed">
           {buf.join("\n")}
         </pre>,
       );

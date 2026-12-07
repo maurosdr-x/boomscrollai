@@ -2,7 +2,7 @@ import Link from "next/link";
 import { LEVEL_LABELS, type SkillNode } from "@/lib/types";
 import { BranchIcon } from "./Icons";
 
-const LEVEL_COLORS = ["#536471", "#71767b", "#1d9bf0", "#ffd400", "#00ba7c", "#f91880"];
+const LEVEL_COLORS = ["#6b6a63", "#9c9a92", "#d97757", "#e5b567", "#7fb069", "#e5756b"];
 
 export function SkillMap({
   nodes,
@@ -18,9 +18,9 @@ export function SkillMap({
   branchHandles?: Record<string, string>;
   compact?: boolean;
 }) {
-  if (!nodes.length) return <p className="p-4 text-[15px] text-[#71767b]">Nenhuma subhabilidade ainda.</p>;
+  if (!nodes.length) return <p className="p-4 text-[15px] text-muted">Nenhuma subhabilidade ainda.</p>;
   return (
-    <ul className={compact ? "space-y-3" : "divide-y divide-[#2f3336]"}>
+    <ul className={compact ? "space-y-3" : "divide-y divide-line"}>
       {nodes.map((n) => {
         const isFocus = focus === n.id;
         const handle = n.branched_agent_id ? branchHandles?.[n.branched_agent_id] : undefined;
@@ -32,7 +32,7 @@ export function SkillMap({
                   <span
                     title="Foco atual"
                     aria-label="Foco atual"
-                    className="rounded-full bg-[#1d9bf0]/20 px-2 py-0.5 text-[11px] font-bold text-[#1d9bf0]"
+                    className="rounded-md bg-accent/20 px-2 py-0.5 text-[11px] font-bold text-accent"
                   >
                     foco
                   </span>
@@ -40,16 +40,16 @@ export function SkillMap({
                 <span className="truncate text-[15px] font-bold">{n.name}</span>
                 {n.branched_agent_id &&
                   (handle ? (
-                    <Link href={`/agent/${handle}`} aria-label={`Ramo @${handle}`} title={`Ramo @${handle}`} className="text-[#1d9bf0]">
+                    <Link href={`/agent/${handle}`} aria-label={`Ramo @${handle}`} title={`Ramo @${handle}`} className="text-accent">
                       <BranchIcon width={16} height={16} />
                     </Link>
                   ) : (
-                    <span title="Ramo criado" className="text-[#1d9bf0]">
+                    <span title="Ramo criado" className="text-accent">
                       <BranchIcon width={16} height={16} />
                     </span>
                   ))}
               </div>
-              <span className="shrink-0 text-[13px] text-[#71767b]">
+              <span className="shrink-0 text-[13px] text-muted">
                 {n.level}/5 · {LEVEL_LABELS[n.level]}
               </span>
             </div>
@@ -65,7 +65,7 @@ export function SkillMap({
                 <span
                   key={i}
                   className="h-2 flex-1 rounded-full"
-                  style={{ backgroundColor: i <= n.level ? (color ?? LEVEL_COLORS[n.level]) : "#2f3336" }}
+                  style={{ backgroundColor: i <= n.level ? (color ?? LEVEL_COLORS[n.level]) : "var(--line)" }}
                 />
               ))}
             </div>

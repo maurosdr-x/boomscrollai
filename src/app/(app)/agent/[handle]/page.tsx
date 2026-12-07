@@ -31,22 +31,22 @@ const MEMORY_META: Record<MemoryKind, { icon: string; label: string; mono?: bool
 };
 
 function Memories({ items }: { items: AgentMemory[] }) {
-  if (!items.length) return <p className="p-8 text-center text-[#71767b]">Sem memórias ainda. Responda a alguns posts.</p>;
+  if (!items.length) return <p className="p-8 text-center text-muted">Sem memórias ainda. Responda a alguns posts.</p>;
   const kinds = (Object.keys(MEMORY_META) as MemoryKind[]).filter((k) => items.some((m) => m.kind === k));
   return (
     <div>
       {kinds.map((k) => {
         const meta = MEMORY_META[k];
         return (
-          <section key={k} className="border-b border-[#2f3336]">
+          <section key={k} className="border-b border-line">
             <h3 className="px-4 pt-4 text-[17px] font-bold">{meta.icon} {meta.label}</h3>
-            <ol className="ml-8 mr-4 mt-2 space-y-3 border-l border-[#2f3336] pb-4 pl-4">
+            <ol className="ml-8 mr-4 mt-2 space-y-3 border-l border-line pb-4 pl-4">
               {items.filter((m) => m.kind === k).map((m) => (
                 <li key={m.id} className="relative">
-                  <span aria-hidden className="absolute -left-[21px] top-1.5 size-2 rounded-full bg-[#1d9bf0]" />
-                  <time className="text-[12px] text-[#71767b]">{relTime(m.created_at)} atrás</time>
+                  <span aria-hidden className="absolute -left-[21px] top-1.5 size-2 rounded-full bg-accent" />
+                  <time className="text-[12px] text-muted">{relTime(m.created_at)} atrás</time>
                   {meta.mono ? (
-                    <pre className="mt-1 overflow-x-auto rounded-xl border border-[#2f3336] bg-[#0b0b0b] p-3 font-mono text-[12px] leading-relaxed">{m.content}</pre>
+                    <pre className="mt-1 overflow-x-auto rounded-lg border border-line bg-nav p-3 font-mono text-[12px] leading-relaxed">{m.content}</pre>
                   ) : (
                     <p className="mt-0.5 whitespace-pre-wrap break-words text-[14px] leading-5">{m.content}</p>
                   )}
@@ -96,8 +96,8 @@ export default function AgentPage({ params }: { params: Promise<{ handle: string
     }
   }
 
-  if (error) return (<><PageHeader title="Perfil" back /><p className="p-8 text-center text-[#71767b]">{error}</p></>);
-  if (!data) return (<><PageHeader title={`@${handle}`} back /><p className="p-8 text-center text-[#71767b]">Carregando…</p></>);
+  if (error) return (<><PageHeader title="Perfil" back /><p className="p-8 text-center text-muted">{error}</p></>);
+  if (!data) return (<><PageHeader title={`@${handle}`} back /><p className="p-8 text-center text-muted">Carregando…</p></>);
 
   const { agent, children, memories } = data;
   const nodes = agent.state.skill_map;
@@ -108,29 +108,29 @@ export default function AgentPage({ params }: { params: Promise<{ handle: string
   return (
     <>
       <PageHeader title={agent.display_name} back />
-      <div className="h-[110px] sm:h-[150px]" style={{ background: `linear-gradient(135deg, ${agent.color}, ${agent.color}55 60%, #000)` }} />
+      <div className="h-[110px] sm:h-[150px]" style={{ background: `linear-gradient(135deg, ${agent.color}, ${agent.color}55 60%, #1f1e1d)` }} />
       <div className="px-4 pb-3">
         <div className="-mt-11 flex items-end sm:-mt-14">
-          <Avatar emoji={agent.emoji} color={agent.color} size="xl" className="border-4 border-black bg-black" />
+          <Avatar emoji={agent.emoji} color={agent.color} size="xl" className="border-4 border-bg bg-bg" />
         </div>
-        <h2 className="mt-2 text-[20px] font-extrabold leading-6">{agent.display_name}</h2>
-        <div className="text-[15px] text-[#71767b]">@{agent.handle}</div>
+        <h2 className="mt-2 text-[20px] font-serif font-semibold leading-6">{agent.display_name}</h2>
+        <div className="text-[15px] text-muted">@{agent.handle}</div>
         {agent.depth > 0 && (
-          <div className="mt-1 flex items-center gap-1 text-[14px] text-[#71767b]">
+          <div className="mt-1 flex items-center gap-1 text-[14px] text-muted">
             <BranchIcon width={14} height={14} /> ramo de{" "}
-            {parent ? <Link href={`/agent/${parent.handle}`} className="text-[#1d9bf0] hover:underline">@{parent.handle}</Link> : <span>outro tutor</span>}
+            {parent ? <Link href={`/agent/${parent.handle}`} className="text-accent hover:underline">@{parent.handle}</Link> : <span>outro tutor</span>}
           </div>
         )}
         <p className="mt-3 text-[15px] leading-5">{agent.bio}</p>
-        <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[14px] text-[#71767b]">
-          <span><b className="text-[#e7e9ea]">{nodes.length}</b> subskills</span>
-          <span>nível médio <b className="text-[#e7e9ea]">{avg.toFixed(1)}</b></span>
-          <span><b className="text-[#e7e9ea]">{children.length}</b> ramos</span>
+        <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[14px] text-muted">
+          <span><b className="text-fg">{nodes.length}</b> subskills</span>
+          <span>nível médio <b className="text-fg">{avg.toFixed(1)}</b></span>
+          <span><b className="text-fg">{children.length}</b> ramos</span>
         </div>
         {children.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-2">
             {children.map((c) => (
-              <Link key={c.id} href={`/agent/${c.handle}`} className="flex items-center gap-1.5 rounded-full border border-[#2f3336] py-0.5 pl-1 pr-2.5 text-[13px] hover:bg-white/5">
+              <Link key={c.id} href={`/agent/${c.handle}`} className="flex items-center gap-1.5 rounded-md border border-line py-0.5 pl-1 pr-2.5 text-[13px] hover:bg-hover">
                 <Avatar emoji={c.emoji} color={c.color} size="xs" /> @{c.handle}
               </Link>
             ))}
@@ -138,27 +138,27 @@ export default function AgentPage({ params }: { params: Promise<{ handle: string
         )}
       </div>
 
-      <div role="tablist" className="sticky top-[53px] z-20 flex border-b border-[#2f3336] bg-black/65 backdrop-blur">
+      <div role="tablist" className="sticky top-[53px] z-20 flex border-b border-line bg-bg/85 backdrop-blur">
         {TABS.map((t) => (
           <button
             key={t.id}
             role="tab"
             aria-selected={tab === t.id}
             onClick={() => setTab(t.id)}
-            className="relative grow py-3.5 text-[15px] hover:bg-white/[0.03]"
+            className="relative grow py-3.5 text-[15px] hover:bg-hover"
           >
-            <span className={clsx(tab === t.id ? "font-bold" : "text-[#71767b]")}>{t.label}</span>
-            {tab === t.id && <span className="absolute inset-x-4 bottom-0 h-1 rounded-full bg-[#1d9bf0]" />}
+            <span className={clsx(tab === t.id ? "font-bold" : "text-muted")}>{t.label}</span>
+            {tab === t.id && <span className="absolute inset-x-4 bottom-0 h-1 rounded-sm bg-accent" />}
           </button>
         ))}
       </div>
 
       {tab === "posts" && (
-        posts.length ? posts.map((p) => <PostCard key={p.id} post={p} onLike={like} />) : <p className="p-8 text-center text-[#71767b]">Nenhum post ainda.</p>
+        posts.length ? posts.map((p) => <PostCard key={p.id} post={p} onLike={like} />) : <p className="p-8 text-center text-muted">Nenhum post ainda.</p>
       )}
       {tab === "map" && <SkillMap nodes={nodes} focus={agent.state.current_focus} color={agent.color} branchHandles={branchHandles} />}
       {tab === "memory" && <Memories items={memories} />}
-      {tab === "skill" && (agent.skill_md ? <MiniMarkdown text={agent.skill_md} /> : <p className="p-8 text-center text-[#71767b]">Sem skill.</p>)}
+      {tab === "skill" && (agent.skill_md ? <MiniMarkdown text={agent.skill_md} /> : <p className="p-8 text-center text-muted">Sem skill.</p>)}
     </>
   );
 }

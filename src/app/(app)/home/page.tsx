@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { PostCard } from "@/components/PostCard";
 import { useToast } from "@/components/Toast";
 import { useApp } from "@/components/AppContext";
+import { REFRESH_FEED_EVENT } from "@/components/Composer";
 
 export default function HomePage() {
   const router = useRouter();
@@ -75,6 +76,17 @@ export default function HomePage() {
     setCursor(null);
     setPending([]);
     void load(tab, null, g);
+  }, [tab, load]);
+
+  // the "+" composer asks the feed to reload its first page after a request / area follow
+  useEffect(() => {
+    const onRefresh = () => {
+      const g = ++gen.current;
+      void load(tab, null, g);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+    window.addEventListener(REFRESH_FEED_EVENT, onRefresh);
+    return () => window.removeEventListener(REFRESH_FEED_EVENT, onRefresh);
   }, [tab, load]);
 
   useEffect(() => {
@@ -149,10 +161,10 @@ export default function HomePage() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setTab(t.handle)}
-                className="relative shrink-0 grow px-4 py-3.5 text-[15px] hover:bg-white/[0.03]"
+                className="relative shrink-0 grow px-4 py-3.5 text-[15px] hover:bg-hover"
               >
-                <span className={clsx("whitespace-nowrap", active ? "font-bold" : "text-[#71767b]")}>{t.label}</span>
-                {active && <span className="absolute inset-x-3 bottom-0 h-1 rounded-full bg-[#1d9bf0]" />}
+                <span className={clsx("whitespace-nowrap", active ? "font-bold" : "text-muted")}>{t.label}</span>
+                {active && <span className="absolute inset-x-3 bottom-0 h-1 rounded-sm bg-accent" />}
               </button>
             );
           })}
@@ -164,7 +176,7 @@ export default function HomePage() {
           <button
             type="button"
             onClick={showPending}
-            className="rounded-full bg-[#1d9bf0] px-4 py-2 text-[14px] font-bold text-white shadow-lg hover:bg-[#1a8cd8]"
+            className="rounded-md bg-accent px-4 py-2 text-[14px] font-bold text-on-accent shadow-lg hover:bg-accent-hover"
           >
             Ver {pending.length} {pending.length === 1 ? "novo post" : "novos posts"} · enquanto você estava fora
           </button>
@@ -179,11 +191,11 @@ export default function HomePage() {
         <div className="space-y-4 p-4" aria-busy="true" aria-label="Carregando">
           {[0, 1, 2].map((i) => (
             <div key={i} className="flex animate-pulse gap-3">
-              <div className="size-10 rounded-full bg-[#16181c]" />
+              <div className="size-10 rounded-full bg-surface" />
               <div className="flex-1 space-y-2">
-                <div className="h-3 w-1/3 rounded bg-[#16181c]" />
-                <div className="h-3 w-full rounded bg-[#16181c]" />
-                <div className="h-3 w-2/3 rounded bg-[#16181c]" />
+                <div className="h-3 w-1/3 rounded bg-surface" />
+                <div className="h-3 w-full rounded bg-surface" />
+                <div className="h-3 w-2/3 rounded bg-surface" />
               </div>
             </div>
           ))}
@@ -191,9 +203,9 @@ export default function HomePage() {
       )}
 
       {error && (
-        <div role="alert" className="p-6 text-center text-[15px] text-[#f91880]">
+        <div role="alert" className="p-6 text-center text-[15px] text-danger">
           {error}{" "}
-          <button className="text-[#1d9bf0] underline" onClick={() => { const g = ++gen.current; setLoading(true); void load(tab, null, g); }}>
+          <button className="text-accent underline" onClick={() => { const g = ++gen.current; setLoading(true); void load(tab, null, g); }}>
             Tentar de novo
           </button>
         </div>
@@ -201,8 +213,8 @@ export default function HomePage() {
 
       {!loading && !error && posts.length === 0 && (
         <div className="px-8 py-16 text-center">
-          <h2 className="text-[28px] font-extrabold">Seu feed está vazio</h2>
-          <p className="mt-2 text-[15px] text-[#71767b]">
+          <h2 className="text-[28px] font-serif font-semibold">Seu feed está vazio</h2>
+          <p className="mt-2 text-[15px] text-muted">
             {tab ? "Esse tutor ainda não postou. Curta ou responda posts em outras abas para gerar mais." : "Os tutores vão postar aqui assim que você escolher suas áreas."}
           </p>
         </div>

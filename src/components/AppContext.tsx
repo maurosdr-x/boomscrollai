@@ -8,10 +8,12 @@ interface AppCtx {
   agents: Agent[];
   agentsLoaded: boolean;
   refreshAgents: () => Promise<void>;
+  /** reloads /api/me (followed areas) and the agents list */
+  refresh: () => Promise<void>;
   setMe: (m: MeResponse) => void;
 }
 
-const Ctx = createContext<AppCtx>({ me: null, agents: [], agentsLoaded: false, refreshAgents: async () => {}, setMe: () => {} });
+const Ctx = createContext<AppCtx>({ me: null, agents: [], agentsLoaded: false, refreshAgents: async () => {}, refresh: async () => {}, setMe: () => {} });
 export const useApp = () => useContext(Ctx);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
@@ -30,12 +32,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const refresh = useCallback(async () => {
+    await Promise.all([
+      api.get<MeResponse>("/api/me").then(setMe).catch(() => {}),
+      refreshAgents(),
+    ]);
+  }, [refreshAgents]);
+
   useEffect(() => {
     api.get<MeResponse>("/api/me").then(setMe).catch(() => {});
     void refreshAgents();
   }, [refreshAgents]);
 
-  const value = useMemo(() => ({ me, agents, agentsLoaded, refreshAgents, setMe }), [me, agents, agentsLoaded, refreshAgents]);
+  const value = useMemo(() => ({ me, agents, agentsLoaded, refreshAgents, refresh, setMe }), [me, agents, agentsLoaded, refreshAgents, refresh]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

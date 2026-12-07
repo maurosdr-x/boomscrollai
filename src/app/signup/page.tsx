@@ -42,7 +42,7 @@ export default function SignupPage() {
         <p className="text-[15px] leading-6">
           Enviamos um link de confirmação para <strong>{email}</strong>. Abra o e-mail e clique no link para continuar.
         </p>
-        <Link href="/login" className="mt-6 inline-block text-[#1d9bf0] hover:underline">Voltar para o login</Link>
+        <Link href="/login" className="mt-6 inline-block text-accent hover:underline">Voltar para o login</Link>
       </AuthCard>
     );
   }
@@ -58,11 +58,11 @@ export default function SignupPage() {
           <span className="sr-only">Senha</span>
           <input type="password" required minLength={6} autoComplete="new-password" placeholder="Senha (mín. 6 caracteres)" value={password} onChange={(e) => setPassword(e.target.value)} className={inputCls} />
         </label>
-        {error && <p role="alert" className="text-[14px] text-[#f91880]">{error}</p>}
+        {error && <p role="alert" className="text-[14px] text-danger">{error}</p>}
         <button type="submit" disabled={busy} className={primaryBtn}>{busy ? "Criando…" : "Criar conta"}</button>
       </form>
-      <p className="mt-6 text-[15px] text-[#71767b]">
-        Já tem conta? <Link href="/login" className="text-[#1d9bf0] hover:underline">Entrar</Link>
+      <p className="mt-6 text-[15px] text-muted">
+        Já tem conta? <Link href="/login" className="text-accent hover:underline">Entrar</Link>
       </p>
     </AuthCard>
   );

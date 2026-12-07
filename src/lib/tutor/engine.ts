@@ -2,19 +2,23 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { HttpError } from "@/lib/api";
-import { AREA_BY_SLUG, isAreaSlug } from "@/lib/areas";
+import { AREAS, AREA_BY_SLUG, isAreaSlug } from "@/lib/areas";
 import { getUserLLM } from "@/lib/llm/keys";
 import type { BoundLLM, ChatMessage } from "@/lib/llm/types";
 import { SEED_QUESTIONS } from "@/lib/tutor/seed";
 import {
   BranchSpecSchema,
+  TopicRouteSchema,
   TutorTurnSchema,
   buildBranchPrompt,
   buildCatchupPrompt,
+  buildCustomRootPrompt,
   buildRootSkillMd,
+  buildTopicRoutePrompt,
   buildTutorSystemPrompt,
   buildUnlockPrompt,
   type BranchSpec,
+  type TopicRoute,
   type TutorTurn,
 } from "@/lib/tutor/prompts";
 import {
@@ -47,6 +51,7 @@ import type {
   SkillNode,
   ThreadMessage,
   ThreadResponse,
+  TopicResponse,
 } from "@/lib/types";
 
 const PAGE_SIZE = 30;
@@ -253,49 +258,69 @@ export async function onboardUser(db: SupabaseClient, userId: string, req: Onboa
     profilePatch.handle = req.handle;
   }
 
-  const { data: existing, error: exErr } = await db.from("agents").select("*").eq("user_id", userId).eq("depth", 0);
-  check(exErr, "load root agents");
-  const existingByArea = new Map<string, Agent>();
-  for (const a of (existing ?? []) as Agent[]) existingByArea.set(a.area, a);
-
+  const existingByArea = await rootAgentsByArea(db, userId);
   const newAreas = areas.filter((a) => !existingByArea.has(a));
-  const createdAgents: Agent[] = [];
-  if (newAreas.length > 0) {
-    const { error: uaErr } = await db
-      .from("user_areas")
-      .upsert(newAreas.map((area) => ({ user_id: userId, area })), { onConflict: "user_id,area" });
-    check(uaErr, "insert user_areas");
+  const { agents: createdAgents, posts: feedPosts } = await createRootAgents(db, userId, newAreas);
 
-    const { data: ins, error: aErr } = await db
-      .from("agents")
-      .insert(
-        newAreas.map((slug) => {
-          const def = AREA_BY_SLUG[slug];
-          return {
-            user_id: userId,
-            parent_id: null,
-            area: slug,
-            handle: def.handle,
-            display_name: def.display_name,
-            emoji: def.emoji,
-            color: def.color,
-            topic: def.name,
-            bio: def.bio,
-            skill_md: buildRootSkillMd(def),
-            state: initialState(def.subskills),
-            depth: 0,
-          };
-        }),
-      )
-      .select("*");
-    check(aErr, "insert agents");
-    createdAgents.push(...((ins ?? []) as Agent[]));
-  }
+  const { error: pErr } = await db
+    .from("profiles")
+    .update({ ...profilePatch, onboarded: true })
+    .eq("id", userId);
+  check(pErr, "update profile");
+
+  const agents = areas.map((a) => existingByArea.get(a) ?? createdAgents.find((c) => c.area === a)!).map(summary);
+  return { agents, posts: feedPosts };
+}
+
+async function rootAgentsByArea(db: SupabaseClient, userId: string): Promise<Map<string, Agent>> {
+  const { data, error } = await db.from("agents").select("*").eq("user_id", userId).eq("depth", 0);
+  check(error, "load root agents");
+  const byArea = new Map<string, Agent>();
+  for (const a of (data ?? []) as Agent[]) byArea.set(a.area, a);
+  return byArea;
+}
+
+/** Creates the root agent of each (not yet followed) catalog area + its 5 seed questions. Reused by onboarding and addAreas. */
+async function createRootAgents(
+  db: SupabaseClient,
+  userId: string,
+  newAreas: AreaSlug[],
+): Promise<{ agents: Agent[]; posts: FeedPost[] }> {
+  if (newAreas.length === 0) return { agents: [], posts: [] };
+  const { error: uaErr } = await db
+    .from("user_areas")
+    .upsert(newAreas.map((area) => ({ user_id: userId, area })), { onConflict: "user_id,area" });
+  check(uaErr, "insert user_areas");
+
+  const { data: ins, error: aErr } = await db
+    .from("agents")
+    .insert(
+      newAreas.map((slug) => {
+        const def = AREA_BY_SLUG[slug];
+        return {
+          user_id: userId,
+          parent_id: null,
+          area: slug,
+          handle: def.handle,
+          display_name: def.display_name,
+          emoji: def.emoji,
+          color: def.color,
+          topic: def.name,
+          bio: def.bio,
+          skill_md: buildRootSkillMd(def),
+          state: initialState(def.subskills),
+          depth: 0,
+        };
+      }),
+    )
+    .select("*");
+  check(aErr, "insert agents");
+  const createdAgents = (ins ?? []) as Agent[];
 
   // Seed posts: round-robin across new areas, 1 minute apart, difficulty-1 questions newest.
   const now = Date.now();
   const rows: NewPost[] = [];
-  const perArea = createdAgents.map((a) => SEED_QUESTIONS[a.area]);
+  const perArea = createdAgents.map((a) => SEED_QUESTIONS[a.area as AreaSlug]);
   const rounds = Math.max(0, ...perArea.map((q) => q.length));
   let slot = 0;
   for (let i = 0; i < rounds; i++) {
@@ -314,16 +339,26 @@ export async function onboardUser(db: SupabaseClient, userId: string, req: Onboa
     });
   }
   const posts = await insertPosts(db, userId, rows);
-
-  const { error: pErr } = await db
-    .from("profiles")
-    .update({ ...profilePatch, onboarded: true })
-    .eq("id", userId);
-  check(pErr, "update profile");
-
-  const agents = areas.map((a) => existingByArea.get(a) ?? createdAgents.find((c) => c.area === a)!).map(summary);
   const feed = (await toFeedPosts(db, userId, posts)).sort((a, b) => b.created_at.localeCompare(a.created_at));
-  return { agents, posts: feed };
+  return { agents: createdAgents, posts: feed };
+}
+
+async function assertOnboarded(db: SupabaseClient, userId: string): Promise<void> {
+  const { data, error } = await db.from("profiles").select("onboarded").eq("id", userId).maybeSingle();
+  check(error, "load profile");
+  if (!data?.onboarded) throw new HttpError(400, "Complete o onboarding primeiro", "not_onboarded");
+}
+
+/** Follow more catalog areas after onboarding. Already-followed areas are skipped. */
+export async function addAreas(db: SupabaseClient, userId: string, rawAreas: AreaSlug[]): Promise<OnboardingResponse> {
+  const areas = [...new Set((rawAreas ?? []).filter(isAreaSlug))] as AreaSlug[];
+  if (areas.length < 1) throw new HttpError(400, "Escolha pelo menos 1 área", "bad_request");
+  await assertOnboarded(db, userId);
+  const existingByArea = await rootAgentsByArea(db, userId);
+  const newAreas = areas.filter((a) => !existingByArea.has(a));
+  const { agents: created, posts } = await createRootAgents(db, userId, newAreas);
+  const agents = areas.map((a) => existingByArea.get(a) ?? created.find((c) => c.area === a)!).map(summary);
+  return { agents, posts };
 }
 
 // ---------------------------------------------------------------- like -> unlock
@@ -452,7 +487,8 @@ export async function replyToPost(db: SupabaseClient, userId: string, postId: st
 
   // 2. one Socratic step
   const messages: ChatMessage[] = [
-    { role: "assistant", content: post.content },
+    // a "request" root post was written by the learner (user turn); every other root post is the tutor's
+    { role: post.kind === "request" ? "user" : "assistant", content: post.content },
     ...history.map((m): ChatMessage => ({ role: m.role === "user" ? "user" : "assistant", content: m.content })),
     { role: "user", content },
   ];
@@ -667,26 +703,100 @@ function kebab(raw: string): string {
   return raw.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
 }
 
+const MAX_REQUEST_DEPTH = 4;
+
+const CUSTOM_PALETTE = ["#f97316", "#14b8a6", "#e11d48", "#8b5cf6", "#84cc16", "#0ea5e9", "#d946ef", "#eab308"];
+
+function hashString(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/** Walks up parent_id until the depth-0 agent (the main-thread agent of the line). */
+async function loadRootOf(db: SupabaseClient, userId: string, agent: Agent): Promise<Agent> {
+  let cur = agent;
+  for (let i = 0; i < 10 && cur.parent_id; i++) cur = await loadAgentById(db, userId, cur.parent_id);
+  return cur;
+}
+
+interface MaterializedSpec {
+  handle: string;
+  subskills: { id: string; name: string; branchable: boolean }[];
+  state: AgentState;
+}
+
+async function materializeSpec(db: SupabaseClient, userId: string, spec: BranchSpec, fallbackId: string): Promise<MaterializedSpec> {
+  // unique handle per user (also avoids catalog root handles that may be created later)
+  const { data: hs, error: hErr } = await db.from("agents").select("handle").eq("user_id", userId);
+  check(hErr, "load handles");
+  const taken = new Set(((hs ?? []) as { handle: string }[]).map((h) => h.handle));
+  for (const def of Object.values(AREA_BY_SLUG)) taken.add(def.handle);
+  const base = sanitizeHandle(spec.handle, fallbackId);
+  let handle = base;
+  for (let i = 2; taken.has(handle); i++) {
+    const suffix = `_${i}`;
+    handle = base.slice(0, 24 - suffix.length) + suffix;
+  }
+
+  const seen = new Set<string>();
+  const subskills = spec.subskills
+    .map((s) => ({ id: kebab(s.id) || kebab(s.name), name: s.name, branchable: s.branchable }))
+    .filter((s) => s.id && !seen.has(s.id) && seen.add(s.id));
+  if (subskills.length === 0) throw new Error("branch spec has no subskills");
+  const levels: Record<string, Level> = {};
+  for (const [k, v] of Object.entries(spec.initial_levels)) {
+    const id = kebab(k);
+    if (seen.has(id)) levels[id] = Math.max(0, Math.min(3, v)) as Level;
+  }
+  return { handle, subskills, state: initialState(subskills, levels) };
+}
+
+/** branch_intro + up to 3 seed questions of a freshly created agent (newest first in the returned list). */
+async function insertSpecPosts(
+  db: SupabaseClient,
+  userId: string,
+  agentId: string,
+  spec: BranchSpec,
+  subskills: { id: string }[],
+): Promise<FeedPost[]> {
+  const now = Date.now();
+  const ids = new Set(subskills.map((s) => s.id));
+  const rows: NewPost[] = spec.seed_questions.slice(0, 3).map((q, i) => ({
+    agent_id: agentId,
+    kind: "question",
+    content: q.content.trim(),
+    subskill: q.subskill && ids.has(kebab(q.subskill)) ? kebab(q.subskill) : subskills[0].id,
+    difficulty: clampDifficulty(q.difficulty, i + 1),
+    created_at: new Date(now - (i + 1) * 1000).toISOString(),
+  }));
+  rows.push({
+    agent_id: agentId,
+    kind: "branch_intro",
+    content: spec.intro_post.trim(),
+    subskill: null,
+    created_at: new Date(now).toISOString(),
+  });
+  const posts = await toFeedPosts(db, userId, await insertPosts(db, userId, rows));
+  posts.sort((a, b) => b.created_at.localeCompare(a.created_at));
+  return posts;
+}
+
 export async function spawnBranch(
   db: SupabaseClient,
   userId: string,
   llm: BoundLLM,
   parent: Agent,
   node: SkillNode,
+  opts: { requestText?: string } = {},
 ): Promise<{ agent: AgentSummary; posts: FeedPost[] }> {
+  const requestText = opts.requestText?.trim() || undefined;
+  if (parent.depth + 1 > MAX_REQUEST_DEPTH) throw new HttpError(400, "Profundidade máxima de ramos atingida", "bad_request");
   // Orchestrator = the area's root (main-thread) agent.
-  let root: Agent = parent;
-  if (parent.depth !== 0) {
-    const { data, error } = await db
-      .from("agents")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("area", parent.area)
-      .eq("depth", 0)
-      .maybeSingle();
-    check(error, "load root agent");
-    if (data) root = data as Agent;
-  }
+  const root = parent.depth === 0 ? parent : await loadRootOf(db, userId, parent);
   const memories = await latestMemories(db, userId, root.id, 15);
   const { data: tmRows, error: tmErr } = await db
     .from("thread_messages")
@@ -699,36 +809,13 @@ export async function spawnBranch(
   const recentThread = ((tmRows ?? []) as ThreadMessage[]).reverse();
 
   const raw = await llm.completeJSON<unknown>({
-    system: buildBranchPrompt(root, parent, node, { memories, recentThread }),
+    system: buildBranchPrompt(root, parent, node, { memories, recentThread, requestText }),
     messages: [{ role: "user", content: "Crie o novo tutor agora." }],
     maxTokens: 4000,
     temperature: 0.6,
   });
   const spec: BranchSpec = BranchSpecSchema.parse(raw) as BranchSpec;
-
-  // unique handle per user
-  const { data: hs, error: hErr } = await db.from("agents").select("handle").eq("user_id", userId);
-  check(hErr, "load handles");
-  const taken = new Set(((hs ?? []) as { handle: string }[]).map((h) => h.handle));
-  const base = sanitizeHandle(spec.handle, node.id);
-  let handle = base;
-  for (let i = 2; taken.has(handle); i++) {
-    const suffix = `_${i}`;
-    handle = base.slice(0, 24 - suffix.length) + suffix;
-  }
-
-  // subskills / levels
-  const seen = new Set<string>();
-  const subskills = spec.subskills
-    .map((s) => ({ id: kebab(s.id) || kebab(s.name), name: s.name, branchable: s.branchable }))
-    .filter((s) => s.id && !seen.has(s.id) && seen.add(s.id));
-  if (subskills.length === 0) throw new Error("branch spec has no subskills");
-  const levels: Record<string, Level> = {};
-  for (const [k, v] of Object.entries(spec.initial_levels)) {
-    const id = kebab(k);
-    if (seen.has(id)) levels[id] = Math.max(0, Math.min(3, v)) as Level;
-  }
-  const state = initialState(subskills, levels);
+  const { handle, subskills, state } = await materializeSpec(db, userId, spec, node.id);
 
   const { data: childRow, error: cErr } = await db
     .from("agents")
@@ -758,7 +845,9 @@ export async function spawnBranch(
   await insertMemories(db, userId, parent.id, [
     {
       kind: "branch",
-      content: `Criei @${handle} porque o aprendiz mostrou habilidade em ${node.name} (nível ${node.level}/5).`,
+      content: requestText
+        ? `Criei @${handle} porque o aprendiz pediu para aprender ${node.name}: «${requestText.slice(0, 200)}».`
+        : `Criei @${handle} porque o aprendiz mostrou habilidade em ${node.name} (nível ${node.level}/5).`,
       data: { child_id: child.id, subskill: node.id },
     },
   ]);
@@ -772,26 +861,218 @@ export async function spawnBranch(
   await saveAgentState(db, userId, parent.id, newState);
   parent.state = newState;
 
-  const now = Date.now();
-  const ids = new Set(subskills.map((s) => s.id));
-  const rows: NewPost[] = spec.seed_questions.slice(0, 3).map((q, i) => ({
-    agent_id: child.id,
-    kind: "question",
-    content: q.content.trim(),
-    subskill: q.subskill && ids.has(kebab(q.subskill)) ? kebab(q.subskill) : subskills[0].id,
-    difficulty: clampDifficulty(q.difficulty, i + 1),
-    created_at: new Date(now - (i + 1) * 1000).toISOString(),
-  }));
-  rows.push({
-    agent_id: child.id,
-    kind: "branch_intro",
-    content: spec.intro_post.trim(),
-    subskill: null,
-    created_at: new Date(now).toISOString(),
-  });
-  const posts = await toFeedPosts(db, userId, await insertPosts(db, userId, rows));
-  posts.sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const posts = await insertSpecPosts(db, userId, child.id, spec, subskills);
   return { agent: summary(child), posts };
+}
+
+/** A brand-new depth-0 tutor for an off-catalog topic the learner asked for (area "custom"). */
+export async function spawnCustomRoot(
+  db: SupabaseClient,
+  userId: string,
+  llm: BoundLLM,
+  request: string,
+  topic: string,
+  existing?: Agent[],
+): Promise<{ agent: AgentSummary; posts: FeedPost[] }> {
+  const agents = existing ?? (await listAgents(db, userId));
+  const raw = await llm.completeJSON<unknown>({
+    system: buildCustomRootPrompt(request, topic, agents),
+    messages: [{ role: "user", content: "Crie o novo tutor agora." }],
+    maxTokens: 4000,
+    temperature: 0.6,
+  });
+  const spec: BranchSpec = BranchSpecSchema.parse(raw) as BranchSpec;
+  const { handle, subskills, state } = await materializeSpec(db, userId, spec, kebab(topic).replace(/-/g, "_") || "tutor");
+
+  const { data: row, error } = await db
+    .from("agents")
+    .insert({
+      user_id: userId,
+      parent_id: null,
+      area: "custom",
+      handle,
+      display_name: spec.display_name.slice(0, 60),
+      emoji: spec.emoji || "🎓",
+      color: CUSTOM_PALETTE[hashString(handle) % CUSTOM_PALETTE.length],
+      topic: spec.topic.slice(0, 80),
+      bio: spec.bio,
+      skill_md: spec.skill_md,
+      state,
+      depth: 0,
+    })
+    .select("*")
+    .single();
+  check(error, "insert custom root agent");
+  const agent = row as Agent;
+
+  await insertMemories(db, userId, agent.id, [
+    { kind: "skill", content: spec.skill_md },
+    ...spec.notes.map((n) => ({ kind: "note" as const, content: n })),
+  ]);
+  const posts = await insertSpecPosts(db, userId, agent.id, spec, subskills);
+  return { agent: summary(agent), posts };
+}
+
+// ---------------------------------------------------------------- topic requests
+
+const MIN_REQUEST = 3;
+const MAX_REQUEST = 500;
+
+export async function requestTopic(db: SupabaseClient, userId: string, rawContent: string): Promise<TopicResponse> {
+  const content = (rawContent ?? "").trim();
+  if (content.length < MIN_REQUEST || content.length > MAX_REQUEST) {
+    throw new HttpError(400, `O pedido deve ter entre ${MIN_REQUEST} e ${MAX_REQUEST} caracteres`, "bad_request");
+  }
+  const llm = await getUserLLM(db, userId);
+  if (!llm) throw new HttpError(400, "Adicione uma chave de API para pedir novos assuntos", "no_api_key");
+  await assertOnboarded(db, userId);
+
+  const agents = await listAgents(db, userId);
+  const byHandle = new Map(agents.map((a) => [a.handle, a]));
+  const followed = new Set(agents.filter((a) => a.depth === 0).map((a) => a.area as string));
+  const availableAreas = AREAS.filter((a) => !followed.has(a.slug));
+
+  // 1. routing (one call)
+  let route: TopicRoute;
+  try {
+    const raw = await llm.completeJSON<unknown>({
+      system: buildTopicRoutePrompt(agents, availableAreas, content),
+      messages: [{ role: "user", content: "Decida o roteamento agora." }],
+      maxTokens: 800,
+      temperature: 0.3,
+    });
+    route = TopicRouteSchema.parse(raw) as TopicRoute;
+  } catch (err) {
+    if (err instanceof HttpError) throw err;
+    console.error("[engine] topic route failed:", err instanceof Error ? err.message : "unknown");
+    throw new HttpError(502, "O tutor devolveu uma resposta inválida. Tente novamente.", "llm_error");
+  }
+  const topic = route.topic || content.slice(0, 60);
+  const reply = route.reply || `Boa! Vamos começar por **${topic}**. O que você já sabe sobre isso?`;
+
+  // 2. resolve who handles it
+  let handler: Agent | null = null;
+  let created = false;
+  let newPosts: FeedPost[] = [];
+  let action = route.action;
+  const memoryTargets: { agent: Agent; text: string }[] = [];
+
+  if (action === "existing") {
+    handler = (route.agent_handle && byHandle.get(route.agent_handle)) || null;
+    if (!handler) action = "new_root";
+  }
+  if (action === "branch") {
+    const parent = (route.agent_handle && byHandle.get(route.agent_handle)) || null;
+    if (!parent) {
+      action = "new_root";
+    } else if (parent.depth + 1 > MAX_REQUEST_DEPTH) {
+      handler = parent;
+    } else {
+      const nodeId = kebab(route.subskill_id) || kebab(route.subskill_name) || kebab(topic) || "novo-ramo";
+      let node = parent.state.skill_map.find((n) => n.id === nodeId);
+      const child = node?.branched_agent_id ? agents.find((a) => a.id === node!.branched_agent_id) : undefined;
+      if (child) {
+        handler = child;
+      } else {
+        if (!node) {
+          node = {
+            id: nodeId,
+            name: route.subskill_name || topic,
+            level: 0,
+            evidence: 0,
+            branchable: true,
+            branched_agent_id: null,
+            last_tested_at: null,
+          };
+          parent.state = { ...parent.state, skill_map: [...parent.state.skill_map, node] };
+          await saveAgentState(db, userId, parent.id, parent.state);
+        }
+        const r = await spawnBranch(db, userId, llm, parent, node, { requestText: content });
+        handler = await loadAgentById(db, userId, r.agent.id);
+        created = true;
+        newPosts = r.posts;
+        const root = parent.depth === 0 ? parent : await loadRootOf(db, userId, parent);
+        if (root.id !== parent.id) {
+          memoryTargets.push({ agent: root, text: `Criei o ramo @${handler.handle} (${handler.topic}) sob @${parent.handle} a pedido do aprendiz.` });
+        }
+      }
+    }
+  }
+  if (action === "catalog_area") {
+    const slug = route.area;
+    if (!slug || !isAreaSlug(slug)) {
+      action = "new_root";
+    } else if (followed.has(slug)) {
+      handler = agents.find((a) => a.depth === 0 && a.area === slug) ?? null;
+      if (!handler) action = "new_root";
+    } else {
+      const r = await addAreas(db, userId, [slug]);
+      handler = await loadAgentById(db, userId, r.agents[0].id);
+      created = true;
+      newPosts = r.posts;
+      memoryTargets.push({ agent: handler, text: `Linha principal de ${handler.topic} criada a pedido do aprendiz: «${content.slice(0, 200)}».` });
+    }
+  }
+  if (!handler) {
+    const r = await spawnCustomRoot(db, userId, llm, content, topic, agents);
+    handler = await loadAgentById(db, userId, r.agent.id);
+    created = true;
+    newPosts = r.posts;
+    memoryTargets.push({ agent: handler, text: `Linha principal "${handler.topic}" criada a pedido do aprendiz: «${content.slice(0, 200)}».` });
+  }
+
+  // 3. the learner's request post + the tutor's opening question
+  const wanted = kebab(route.subskill_id);
+  const subskill =
+    handler.state.skill_map.find((n) => n.id === wanted)?.id ?? handler.state.current_focus ?? handler.state.skill_map[0]?.id ?? null;
+  // Real time (no future offset): the new agent's posts were created before this, so the request is
+  // already the newest post, and the learner's replies always sort after the opening question.
+  const at = new Date().toISOString();
+  const { data: postRow, error: pErr } = await db
+    .from("posts")
+    .insert({
+      user_id: userId,
+      agent_id: handler.id,
+      kind: "request",
+      content,
+      subskill,
+      difficulty: null,
+      source_post_id: null,
+      status: "answered",
+      reply_count: 1,
+      created_at: at,
+    })
+    .select("*")
+    .single();
+  check(pErr, "insert request post");
+  const requestPost = postRow as Post;
+  const { error: tErr } = await db.from("thread_messages").insert({
+    post_id: requestPost.id,
+    user_id: userId,
+    agent_id: handler.id,
+    role: "agent",
+    content: reply,
+    evaluation: null,
+    created_at: new Date(Date.parse(at) + 1).toISOString(),
+  });
+  check(tErr, "insert opening message");
+
+  // 4. memories
+  await insertMemories(db, userId, handler.id, [
+    { kind: "note", content: `Aprendiz pediu: ${content}`, data: { post_id: requestPost.id, action } },
+  ]);
+  for (const t of memoryTargets) {
+    await insertMemories(db, userId, t.agent.id, [{ kind: "branch", content: t.text, data: { child_id: handler.id } }]);
+  }
+  const { error: uErr } = await db
+    .from("agents")
+    .update({ last_active_at: new Date().toISOString() })
+    .eq("user_id", userId)
+    .eq("id", handler.id);
+  check(uErr, "touch agent");
+
+  const [feedPost] = await toFeedPosts(db, userId, [requestPost]);
+  return { request_post: feedPost, agent: summary(handler), created, posts: newPosts };
 }
 
 // ---------------------------------------------------------------- catch-up

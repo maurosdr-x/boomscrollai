@@ -13,6 +13,9 @@ export type AreaSlug =
   | "ai"
   | "mathematics";
 
+/** An agent area: a catalog slug, or "custom" for an off-catalog topic the learner asked for. */
+export type AgentArea = AreaSlug | "custom";
+
 /** Socratic-tutor skill levels. */
 export type Level = 0 | 1 | 2 | 3 | 4 | 5;
 
@@ -67,7 +70,7 @@ export interface AgentSummary {
   display_name: string;
   emoji: string;
   color: string; // hex
-  area: AreaSlug;
+  area: AgentArea;
   depth: number; // 0 = root (main line) agent of an area
   parent_id: string | null;
 }
@@ -89,7 +92,8 @@ export type PostKind =
   | "review" // spaced-review question about something already covered
   | "concept_review" // first-principles recap after a subskill is completed
   | "branch_intro" // a newly spawned agent introducing itself
-  | "progress"; // skill-map / level-up announcement
+  | "progress" // skill-map / level-up announcement
+  | "request"; // written BY THE LEARNER asking to learn something; agent_id = the tutor that took the request
 
 export type PostStatus = "open" | "answered" | "mastered";
 
@@ -272,3 +276,22 @@ export interface SaveKeyResponse {
 
 // PATCH /api/profile  body: Partial<Pick<Profile, "display_name" | "preferred_provider" | "preferred_model">>
 // -> { profile: Profile }
+
+// POST /api/topics  body: TopicRequest  -> the learner asks to learn something new (a "request" post)
+export interface TopicRequest {
+  content: string; // 3..500 chars
+}
+export interface TopicResponse {
+  request_post: FeedPost;
+  agent: AgentSummary;
+  /** true when a new agent was created for the request */
+  created: boolean;
+  /** new feed posts besides the request (intro + seed questions of a new agent) */
+  posts: FeedPost[];
+}
+
+// POST /api/areas  body: AddAreasRequest  -> follow more catalog areas
+export interface AddAreasRequest {
+  areas: AreaSlug[];
+}
+// response: OnboardingResponse

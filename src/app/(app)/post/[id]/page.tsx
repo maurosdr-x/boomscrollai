@@ -27,39 +27,39 @@ import { useApp } from "@/components/AppContext";
 const MAX = 2000;
 
 const VERDICT: Record<Verdict, { label: string; cls: string }> = {
-  correct: { label: "✓ Correto", cls: "bg-[#00ba7c]/15 text-[#00ba7c]" },
-  partial: { label: "≈ Parcial", cls: "bg-[#ffd400]/15 text-[#ffd400]" },
-  wrong: { label: "✗ Errado", cls: "bg-[#f91880]/15 text-[#f91880]" },
-  na: { label: "—", cls: "bg-white/10 text-[#71767b]" },
+  correct: { label: "✓ Correto", cls: "bg-success/15 text-success" },
+  partial: { label: "≈ Parcial", cls: "bg-warn/15 text-warn" },
+  wrong: { label: "✗ Errado", cls: "bg-danger/15 text-danger" },
+  na: { label: "—", cls: "bg-hover text-muted" },
 };
 
 function EvalChip({ ev }: { ev: Evaluation }) {
   const v = VERDICT[ev.verdict] ?? VERDICT.na;
   const changed = ev.level_before != null && ev.level_after != null && ev.level_before !== ev.level_after;
   return (
-    <div className="mt-2 rounded-xl border border-[#2f3336] p-2.5">
+    <div className="mt-2 rounded-lg border border-line p-2.5">
       <div className="flex flex-wrap items-center gap-2">
-        <span className={clsx("rounded-full px-2.5 py-0.5 text-[13px] font-bold", v.cls)}>{v.label}</span>
+        <span className={clsx("rounded-md px-2.5 py-0.5 text-[13px] font-bold", v.cls)}>{v.label}</span>
         {changed && (
-          <span className="text-[13px] text-[#71767b]">
-            nível {ev.level_before} → <b className={ev.level_after! > ev.level_before! ? "text-[#00ba7c]" : "text-[#f91880]"}>{ev.level_after}</b>
+          <span className="text-[13px] text-muted">
+            nível {ev.level_before} → <b className={ev.level_after! > ev.level_before! ? "text-success" : "text-danger"}>{ev.level_after}</b>
           </span>
         )}
-        {ev.subskill && <span className="rounded-full border border-[#2f3336] px-2 py-0.5 text-[12px] text-[#71767b]">{ev.subskill}</span>}
+        {ev.subskill && <span className="rounded-md border border-line px-2 py-0.5 text-[12px] text-muted">{ev.subskill}</span>}
       </div>
-      {ev.note && <p className="mt-1.5 text-[13px] leading-5 text-[#71767b]">{ev.note}</p>}
+      {ev.note && <p className="mt-1.5 text-[13px] leading-5 text-muted">{ev.note}</p>}
     </div>
   );
 }
 
 function Typing({ agent }: { agent: AgentSummary }) {
   return (
-    <div className="flex gap-3 border-b border-[#2f3336] px-4 py-3" aria-live="polite">
+    <div className="flex gap-3 border-b border-line px-4 py-3" aria-live="polite">
       <Avatar emoji={agent.emoji} color={agent.color} size="md" />
-      <div className="flex items-center gap-2 text-[14px] text-[#71767b]">
+      <div className="flex items-center gap-2 text-[14px] text-muted">
         <span className="flex gap-1" aria-hidden>
           {[0, 1, 2].map((i) => (
-            <span key={i} className="typing-dot size-1.5 rounded-full bg-[#71767b]" style={{ animationDelay: `${i * 0.15}s` }} />
+            <span key={i} className="typing-dot size-1.5 rounded-full bg-muted" style={{ animationDelay: `${i * 0.15}s` }} />
           ))}
         </span>
         @{agent.handle} está pensando…
@@ -71,17 +71,17 @@ function Typing({ agent }: { agent: AgentSummary }) {
 function Message({ m, agent, userHandle, userName }: { m: ThreadMessage; agent: AgentSummary; userHandle: string; userName: string }) {
   const isAgent = m.role === "agent";
   return (
-    <div className="flex gap-3 border-b border-[#2f3336] px-4 py-3">
+    <div className="flex gap-3 border-b border-line px-4 py-3">
       {isAgent ? (
         <Avatar emoji={agent.emoji} color={agent.color} size="md" />
       ) : (
-        <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#2f3336] text-[18px]">🧑</span>
+        <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-full bg-line text-[18px]">🧑</span>
       )}
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-1 text-[15px] leading-5">
           <span className="font-bold">{isAgent ? agent.display_name : userName}</span>
-          <span className="text-[#71767b]">@{isAgent ? agent.handle : userHandle}</span>
-          <span className="text-[#71767b]">· {relTime(m.created_at)}</span>
+          <span className="text-muted">@{isAgent ? agent.handle : userHandle}</span>
+          <span className="text-muted">· {relTime(m.created_at)}</span>
         </div>
         <RichText text={m.content} className="mt-1 break-words text-[15px] leading-5" />
         {isAgent && m.evaluation && <EvalChip ev={m.evaluation} />}
@@ -169,7 +169,7 @@ export default function ThreadPage({ params }: { params: Promise<{ id: string }>
     return (
       <>
         <PageHeader title="Thread" back />
-        <p className="p-8 text-center text-[#71767b]">{error}</p>
+        <p className="p-8 text-center text-muted">{error}</p>
       </>
     );
   }
@@ -177,7 +177,7 @@ export default function ThreadPage({ params }: { params: Promise<{ id: string }>
     return (
       <>
         <PageHeader title="Thread" back />
-        <p className="p-8 text-center text-[#71767b]">Carregando…</p>
+        <p className="p-8 text-center text-muted">Carregando…</p>
       </>
     );
   }
@@ -196,7 +196,7 @@ export default function ThreadPage({ params }: { params: Promise<{ id: string }>
         <Link
           key={a.id}
           href={`/agent/${a.handle}`}
-          className="mx-4 mt-3 flex items-center gap-3 rounded-2xl border border-[#1d9bf0] bg-gradient-to-r from-[#1d9bf0]/20 to-[#f91880]/15 p-4 hover:brightness-110"
+          className="mx-4 mt-3 flex items-center gap-3 rounded-lg border border-accent bg-gradient-to-r from-accent/20 to-danger/15 p-4 hover:brightness-110"
         >
           <span className="text-[28px]" aria-hidden>🎉</span>
           <span className="min-w-0 flex-1 text-[15px] leading-5">
@@ -206,18 +206,18 @@ export default function ThreadPage({ params }: { params: Promise<{ id: string }>
         </Link>
       ))}
 
-      <section className="mx-4 my-3 overflow-hidden rounded-2xl border border-[#2f3336]">
+      <section className="mx-4 my-3 overflow-hidden rounded-lg border border-line">
         <button
           type="button"
           aria-expanded={mapOpen}
           onClick={() => setMapOpen((o) => !o)}
-          className="flex w-full items-center justify-between px-4 py-3 text-left font-bold hover:bg-white/[0.03]"
+          className="flex w-full items-center justify-between px-4 py-3 text-left font-bold hover:bg-hover"
         >
           <span className="flex items-center gap-2"><BranchIcon width={18} height={18} /> Mapa de habilidades</span>
           <ChevronIcon open={mapOpen} width={18} height={18} />
         </button>
         {mapOpen && (
-          <div className="border-t border-[#2f3336]">
+          <div className="border-t border-line">
             <SkillMap nodes={nodes} focus={agent.state.current_focus} color={agent.color} />
           </div>
         )}
@@ -230,21 +230,21 @@ export default function ThreadPage({ params }: { params: Promise<{ id: string }>
 
       {reviewPost && (
         <div className="px-4 py-3">
-          <Link href="/home" className="text-[14px] text-[#1d9bf0] hover:underline">
+          <Link href="/home" className="text-[14px] text-accent hover:underline">
             Ver revisão do conceito no feed →
           </Link>
         </div>
       )}
 
-      <div className="sticky bottom-14 z-20 border-t border-[#2f3336] bg-black/85 p-3 backdrop-blur sm:bottom-0">
+      <div className="sticky bottom-14 z-20 border-t border-line bg-bg/85 p-3 backdrop-blur sm:bottom-0">
         {noKey && (
-          <p role="alert" className="mb-2 rounded-xl bg-[#ffd400]/10 p-3 text-[14px] text-[#ffd400]">
+          <p role="alert" className="mb-2 rounded-lg bg-warn/10 p-3 text-[14px] text-warn">
             Para responder você precisa conectar uma IA.{" "}
             <Link href="/settings" className="font-bold underline">Adicionar chave de API</Link>
           </p>
         )}
         <div className="flex gap-3">
-          <Avatar emoji="🧑" color="#536471" size="md" />
+          <Avatar emoji="🧑" color="#6b6a63" size="md" />
           <div className="min-w-0 flex-1">
             <label className="sr-only" htmlFor="reply">Poste sua resposta</label>
             <textarea
@@ -257,17 +257,17 @@ export default function ThreadPage({ params }: { params: Promise<{ id: string }>
               rows={3}
               placeholder="Poste sua resposta"
               disabled={sending}
-              className="w-full resize-none bg-transparent py-2 text-[17px] leading-6 outline-none placeholder:text-[#71767b]"
+              className="w-full resize-none bg-transparent py-2 text-[17px] leading-6 outline-none placeholder:text-muted"
             />
-            <div className="flex items-center justify-end gap-3 border-t border-[#2f3336] pt-2">
-              <span className={clsx("text-[13px]", over ? "text-[#f91880]" : text.length > MAX - 100 ? "text-[#ffd400]" : "text-[#71767b]")}>
+            <div className="flex items-center justify-end gap-3 border-t border-line pt-2">
+              <span className={clsx("text-[13px]", over ? "text-danger" : text.length > MAX - 100 ? "text-warn" : "text-muted")}>
                 {text.length}/{MAX}
               </span>
               <button
                 type="button"
                 onClick={() => void send()}
                 disabled={sending || !text.trim() || over}
-                className="rounded-full bg-[#1d9bf0] px-5 py-2 text-[15px] font-bold text-white hover:bg-[#1a8cd8] disabled:opacity-50"
+                className="rounded-md bg-accent px-5 py-2 text-[15px] font-bold text-on-accent hover:bg-accent-hover disabled:opacity-50"
               >
                 {sending ? "Enviando…" : "Responder"}
               </button>

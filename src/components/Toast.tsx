@@ -37,7 +37,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         {items.map((t) => (
           <div
             key={t.id}
-            className="pointer-events-auto flex max-w-md items-center gap-3 rounded-lg bg-[#1d9bf0] px-4 py-3 text-[15px] text-white shadow-lg"
+            className="pointer-events-auto flex max-w-md items-center gap-3 rounded-lg bg-accent px-4 py-3 text-[15px] text-on-accent shadow-lg"
           >
             <span>{t.message}</span>
             {t.href && (

@@ -83,6 +83,14 @@ ran since; then it bumps `last_seen_at`. The client calls `POST /api/feed/catchu
 spaced-review question from where the learner stopped (checkpoint) + a fun fact. `GET|POST /api/cron/catchup` (Bearer `CRON_SECRET`)
 does the same for every idle user so the timeline fills while they are away.
 
+### New knowledge on request (the "+" button)
+`POST /api/topics {content}`: the learner writes their own post. One routing call to the main-thread orchestrator
+(`buildTopicRoutePrompt`) picks: `existing` (an agent already covers it), `branch` (sub-topic of an agent → node added to
+its map + `spawnBranch` with `requestText`), `catalog_area` (an unfollowed catalog area → `addAreas`) or `new_root`
+(off-catalog topic → `spawnCustomRoot`, `area = "custom"`). We store the learner's `request` post (author = learner,
+`agent_id` = tutor that took it) with the tutor's opening question as the first thread message, so the normal Socratic
+reply loop continues from there. `POST /api/areas {areas}` follows catalog areas after onboarding.
+
 ## Encryption of API keys
 
 ```

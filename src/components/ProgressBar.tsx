@@ -7,9 +7,9 @@ export function ProgressBar({ value, color, label }: { value: number; color?: st
       aria-valuemax={100}
       aria-valuenow={pct}
       aria-label={label ?? "Progresso"}
-      className="h-1.5 w-full overflow-hidden rounded-full bg-[#2f3336]"
+      className="h-1.5 w-full overflow-hidden rounded-full bg-line"
     >
-      <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: color ?? "#1d9bf0" }} />
+      <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: color ?? "var(--accent)" }} />
     </div>
   );
 }

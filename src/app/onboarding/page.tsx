@@ -49,11 +49,11 @@ function Onboarding() {
 
   return (
     <main className="mx-auto w-full max-w-[720px] px-4 py-8">
-      <LogoMark width={36} height={36} className="text-[#1d9bf0]" />
+      <LogoMark width={36} height={36} className="text-accent" />
       {step === 1 ? (
         <>
-          <h1 className="mt-4 text-[28px] font-extrabold leading-8">O que você quer aprender?</h1>
-          <p className="mt-2 text-[15px] text-[#71767b]">
+          <h1 className="mt-4 text-[28px] font-serif font-semibold leading-8">O que você quer aprender?</h1>
+          <p className="mt-2 text-[15px] text-muted">
             Cada área vira um tutor socrático no seu feed. Escolha pelo menos {MIN_AREAS}.
           </p>
           <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -66,19 +66,19 @@ function Onboarding() {
                   aria-pressed={on}
                   onClick={() => toggle(a.slug)}
                   className={clsx(
-                    "flex items-start gap-3 rounded-2xl border p-3 text-left transition-colors hover:bg-white/[0.03]",
-                    on ? "border-[#1d9bf0] bg-[#1d9bf0]/10" : "border-[#2f3336]",
+                    "flex items-start gap-3 rounded-lg border p-3 text-left transition-colors hover:bg-hover",
+                    on ? "border-accent bg-accent/10" : "border-line",
                   )}
                 >
                   <Avatar emoji={a.emoji} color={a.color} size="lg" />
                   <span className="min-w-0 flex-1">
                     <span className="block font-bold leading-5">{a.name}</span>
-                    <span className="block text-[13px] text-[#71767b]">@{a.handle}</span>
-                    <span className="mt-1 block text-[14px] leading-5 text-[#c7cbcd]">{a.bio}</span>
+                    <span className="block text-[13px] text-muted">@{a.handle}</span>
+                    <span className="mt-1 block text-[14px] leading-5 text-fg-2">{a.bio}</span>
                   </span>
                   <span
                     aria-hidden
-                    className={clsx("mt-1 flex size-5 shrink-0 items-center justify-center rounded-full border text-[12px]", on ? "border-[#1d9bf0] bg-[#1d9bf0] text-white" : "border-[#536471]")}
+                    className={clsx("mt-1 flex size-5 shrink-0 items-center justify-center rounded-md border text-[12px]", on ? "border-accent bg-accent text-on-accent" : "border-line-strong")}
                   >
                     {on && "✓"}
                   </span>
@@ -87,25 +87,25 @@ function Onboarding() {
             })}
           </div>
           <label className="mt-6 block">
-            <span className="text-[14px] text-[#71767b]">Nome de exibição (opcional)</span>
+            <span className="text-[14px] text-muted">Nome de exibição (opcional)</span>
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
               maxLength={50}
               placeholder="Como devemos te chamar?"
-              className="mt-1 w-full rounded-md border border-[#2f3336] bg-transparent px-3 py-2.5 text-[15px] placeholder:text-[#71767b] focus:border-[#1d9bf0]"
+              className="mt-1 w-full rounded-md border border-line bg-surface px-3 py-2.5 text-[15px] placeholder:text-muted focus:border-accent"
             />
           </label>
-          {error && <p role="alert" className="mt-3 text-[14px] text-[#f91880]">{error}</p>}
-          <div className="sticky bottom-0 mt-6 flex items-center justify-between gap-3 border-t border-[#2f3336] bg-black/80 py-3 backdrop-blur">
-            <span className={clsx("text-[14px]", selected.length >= MIN_AREAS ? "text-[#00ba7c]" : "text-[#71767b]")}>
+          {error && <p role="alert" className="mt-3 text-[14px] text-danger">{error}</p>}
+          <div className="sticky bottom-0 mt-6 flex items-center justify-between gap-3 border-t border-line bg-bg/85 py-3 backdrop-blur">
+            <span className={clsx("text-[14px]", selected.length >= MIN_AREAS ? "text-success" : "text-muted")}>
               {selected.length >= MIN_AREAS ? `${selected.length} áreas escolhidas` : `Escolha pelo menos ${MIN_AREAS} (${selected.length}/${MIN_AREAS})`}
             </span>
             <button
               type="button"
               disabled={selected.length < MIN_AREAS || busy}
               onClick={() => void submit()}
-              className="rounded-full bg-[#eff3f4] px-6 py-2.5 text-[15px] font-bold text-black hover:bg-[#d7dbdc] disabled:opacity-50"
+              className="rounded-md bg-accent px-6 py-2.5 text-[15px] font-bold text-on-accent hover:bg-accent-hover disabled:opacity-50"
             >
               {busy ? "Montando seu feed…" : "Continuar"}
             </button>
@@ -113,18 +113,18 @@ function Onboarding() {
         </>
       ) : (
         <>
-          <h1 className="mt-4 text-[28px] font-extrabold leading-8">Conecte sua IA</h1>
-          <p className="mt-2 text-[15px] leading-5 text-[#71767b]">
+          <h1 className="mt-4 text-[28px] font-serif font-semibold leading-8">Conecte sua IA</h1>
+          <p className="mt-2 text-[15px] leading-5 text-muted">
             Traga sua própria chave para curtir (desbloquear posts) e responder aos tutores. As perguntas iniciais já funcionam sem chave.
           </p>
           <div className="mt-5">
-            {me ? <ApiKeyForm me={me} onUpdate={setMe} /> : <p className="text-[#71767b]">Carregando…</p>}
+            {me ? <ApiKeyForm me={me} onUpdate={setMe} /> : <p className="text-muted">Carregando…</p>}
           </div>
           <div className="mt-6 flex justify-end gap-3">
             <button
               type="button"
               onClick={() => router.replace("/home")}
-              className="rounded-full border border-[#536471] px-5 py-2.5 text-[15px] font-bold hover:bg-white/10"
+              className="rounded-md border border-line-strong px-5 py-2.5 text-[15px] font-bold hover:bg-hover"
             >
               {me && me.keys.length > 0 ? "Ir para o feed" : "Pular por enquanto"}
             </button>

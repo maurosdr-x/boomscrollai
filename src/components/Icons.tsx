@@ -63,3 +63,6 @@ export const CloseIcon = (p: P) => (
 export const SparkIcon = (p: P) => (
   <svg {...base(p)}><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.500 2.500M15.500 15.500 18 18M18 6l-2.500 2.500M8.500 15.500 6 18" /></svg>
 );
+export const PlusIcon = (p: P) => (
+  <svg {...base(p)}><path d="M12 4v16M4 12h16" /></svg>
+);

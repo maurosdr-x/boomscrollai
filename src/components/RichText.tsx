@@ -10,7 +10,7 @@ function inline(text: string, keyBase: string): ReactNode[] {
     if (m.index > last) out.push(text.slice(last, m.index));
     if (m[1] !== undefined) {
       out.push(
-        <code key={`${keyBase}-c${i++}`} className="rounded bg-white/10 px-1 py-0.5 font-mono text-[0.92em]">
+        <code key={`${keyBase}-c${i++}`} className="rounded bg-hover px-1 py-0.5 font-mono text-[0.92em]">
           {m[1]}
         </code>,
       );
@@ -32,7 +32,7 @@ export function RichText({ text, className }: { text: string; className?: string
       return (
         <pre
           key={idx}
-          className="my-2 overflow-x-auto rounded-xl border border-[#2f3336] bg-[#0b0b0b] p-3 font-mono text-[13px] leading-relaxed"
+          className="my-2 overflow-x-auto rounded-lg border border-line bg-nav p-3 font-mono text-[13px] leading-relaxed"
         >
           {part.replace(/\n$/, "")}
         </pre>

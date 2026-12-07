@@ -71,21 +71,21 @@ function ProviderCard({
   const currentModel = info?.model ?? (isDefault ? preferredModel : null);
 
   return (
-    <section className={clsx("rounded-2xl border p-4", isDefault ? "border-[#1d9bf0]" : "border-[#2f3336]")}>
+    <section className={clsx("rounded-lg border p-4", isDefault ? "border-accent" : "border-line")}>
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-3">
           <span className="text-2xl" aria-hidden>{meta.emoji}</span>
           <div>
             <h3 className="font-bold leading-5">{meta.name}</h3>
-            <p className="text-[13px] text-[#71767b]">{meta.vendor}</p>
+            <p className="text-[13px] text-muted">{meta.vendor}</p>
           </div>
         </div>
         {info ? (
-          <span className="rounded-full bg-[#00ba7c]/15 px-2 py-0.5 text-[12px] font-bold text-[#00ba7c]">
+          <span className="rounded-md bg-success/15 px-2 py-0.5 text-[12px] font-bold text-success">
             conectada · {info.key_hint}
           </span>
         ) : (
-          <span className="rounded-full bg-white/10 px-2 py-0.5 text-[12px] text-[#71767b]">sem chave</span>
+          <span className="rounded-md bg-hover px-2 py-0.5 text-[12px] text-muted">sem chave</span>
         )}
       </div>
 
@@ -105,39 +105,39 @@ function ProviderCard({
           value={value}
           onChange={(e) => setValue(e.target.value)}
           placeholder={info ? "Substituir chave…" : meta.placeholder}
-          className="min-w-0 flex-1 rounded-md border border-[#2f3336] bg-transparent px-3 py-2 text-[15px] placeholder:text-[#71767b] focus:border-[#1d9bf0]"
+          className="min-w-0 flex-1 rounded-md border border-line bg-surface px-3 py-2 text-[15px] placeholder:text-muted focus:border-accent"
         />
         <button
           type="submit"
           disabled={busy || value.trim().length < 8}
-          className="rounded-full bg-[#eff3f4] px-4 py-2 text-[14px] font-bold text-black hover:bg-[#d7dbdc] disabled:opacity-50"
+          className="rounded-md bg-accent px-4 py-2 text-[14px] font-bold text-on-accent hover:bg-accent-hover disabled:opacity-50"
         >
           {busy ? "Validando…" : "Salvar e validar"}
         </button>
       </form>
-      <a href={meta.url} target="_blank" rel="noreferrer noopener" className="mt-1 inline-block text-[13px] text-[#1d9bf0] hover:underline">
+      <a href={meta.url} target="_blank" rel="noreferrer noopener" className="mt-1 inline-block text-[13px] text-accent hover:underline">
         Obter uma chave
       </a>
-      {error && <p role="alert" className="mt-2 text-[13px] text-[#f91880]">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-[13px] text-danger">{error}</p>}
 
       {info && (
-        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-[#2f3336] pt-3">
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-3">
           <label className="flex items-center gap-2 text-[14px]">
             <input
               type="radio"
               name="default-provider"
               checked={isDefault}
               onChange={() => onDefault(meta.id)}
-              className="accent-[#1d9bf0]"
+              className="accent-accent"
             />
             Usar como padrão
           </label>
           <label className="flex items-center gap-2 text-[14px]">
-            <span className="text-[#71767b]">Modelo</span>
+            <span className="text-muted">Modelo</span>
             <select
               value={currentModel ?? ""}
               onChange={(e) => onModel(meta.id, e.target.value)}
-              className="max-w-[200px] rounded-md border border-[#2f3336] bg-black px-2 py-1 text-[14px]"
+              className="max-w-[200px] rounded-md border border-line bg-surface px-2 py-1 text-[14px]"
             >
               {!currentModel && <option value="">(automático)</option>}
               {currentModel && !models.includes(currentModel) && <option value={currentModel}>{currentModel}</option>}
@@ -150,7 +150,7 @@ function ProviderCard({
             type="button"
             onClick={() => void remove()}
             disabled={busy}
-            className="ml-auto rounded-full border border-[#f91880]/50 px-3 py-1 text-[13px] font-bold text-[#f91880] hover:bg-[#f91880]/10 disabled:opacity-50"
+            className="ml-auto rounded-md border border-danger/50 px-3 py-1 text-[13px] font-bold text-danger hover:bg-danger/10 disabled:opacity-50"
           >
             Remover
           </button>
@@ -216,7 +216,7 @@ export function ApiKeyForm({ me, onUpdate }: { me: MeResponse; onUpdate: (me: Me
           />
         );
       })}
-      <p className="flex gap-2 rounded-xl bg-white/5 p-3 text-[13px] leading-5 text-[#71767b]">
+      <p className="flex gap-2 rounded-lg bg-hover p-3 text-[13px] leading-5 text-muted">
         <span aria-hidden>🔒</span>
         <span>{SECURITY_NOTE}</span>
       </p>

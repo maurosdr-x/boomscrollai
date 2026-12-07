@@ -6,6 +6,7 @@
  *
  * Then save any string starting with "sk-" as the OpenAI key in Settings.
  * Learner messages control the verdict: containing "errado" → wrong, "parcial" → partial, otherwise correct.
+ * Topic requests: "opç" → branch under a trading agent, "matem" → catalog area mathematics, else a new custom root.
  * Include "RAMO" in an answer to make the tutor flag the current subskill as a branch candidate.
  */
 import { createServer } from "node:http";
@@ -81,7 +82,82 @@ function posts(system: string, catchup: boolean) {
   };
 }
 
+function topicRoute(system: string) {
+  const request = /PEDIDO DO APRENDIZ:\n([\s\S]*?)\n\nOUTPUT CONTRACT/.exec(system)?.[1]?.trim() ?? "";
+  const lower = request.toLowerCase();
+  const question = (t: string) => `Anotado: ${t}. Pra começar: o que você já sabe sobre isso?`;
+  if (lower.includes("opç")) {
+    const lines = [...system.matchAll(/^- @([a-z0-9_]+) \| área: ([a-z-]+) \| tópico: (.*?) \|/gm)];
+    const pick = lines.find((m) => /trad/i.test(m[2]) || /trad/i.test(m[3])) ?? lines[0];
+    return {
+      action: "branch",
+      agent_handle: pick?.[1] ?? null,
+      area: null,
+      topic: "Opções exóticas",
+      subskill_id: "opcoes-exoticas",
+      subskill_name: "Opções exóticas",
+      reply: question("opções exóticas"),
+    };
+  }
+  if (lower.includes("matem")) {
+    return {
+      action: "catalog_area",
+      agent_handle: null,
+      area: "mathematics",
+      topic: "Matemática",
+      subskill_id: "calculus",
+      subskill_name: "Cálculo",
+      reply: question("matemática"),
+    };
+  }
+  const topic = request.slice(0, 40);
+  return {
+    action: "new_root",
+    agent_handle: null,
+    area: null,
+    topic,
+    subskill_id: "fundamentos",
+    subskill_name: "Fundamentos",
+    reply: question(topic),
+  };
+}
+
+function customRootSpec(system: string) {
+  const topic = /^Tópico: (.*)$/m.exec(system)?.[1]?.trim() || "Novo tema";
+  const word =
+    topic
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .find((w) => w.length >= 3) ?? "novo";
+  return {
+    handle: `${word}_tutor`,
+    display_name: `${topic.slice(0, 30)} Tutor`,
+    emoji: "🔬",
+    bio: `Tutor socrático de ${topic}.`,
+    topic,
+    skill_md: `# ${topic}\n\n## Persona\nTutor socrático de ${topic}.\n\n## Currículo\n1. fundamentos\n2. conceitos\n3. aplicações\n4. casos-limite`,
+    subskills: [
+      { id: "fundamentos", name: "Fundamentos", branchable: false },
+      { id: "conceitos", name: "Conceitos centrais", branchable: true },
+      { id: "aplicacoes", name: "Aplicações", branchable: true },
+      { id: "casos-limite", name: "Casos-limite", branchable: true },
+    ],
+    initial_levels: {},
+    notes: [`Pediu para aprender ${topic}`],
+    intro_post: `Oi! Sou o tutor de ${topic}. Você pediu para aprender isso, então vamos começar do zero.`,
+    seed_questions: [
+      { content: `(${topic}) Pergunta diagnóstica fácil?`, subskill: "fundamentos", difficulty: 1 },
+      { content: `(${topic}) Pergunta diagnóstica média?`, subskill: "conceitos", difficulty: 3 },
+      { content: `(${topic}) Pergunta diagnóstica difícil?`, subskill: "casos-limite", difficulty: 5 },
+    ],
+  };
+}
+
 function respond(system: string, messages: Msg[]) {
+  if (system.includes("ROTEAMENTO DE PEDIDO")) return topicRoute(system);
+  if (system.includes("NOVO TUTOR RAIZ")) return customRootSpec(system);
   if (system.includes("orquestrador")) return branchSpec(system);
   if (system.includes("OUTPUT CONTRACT")) return tutorTurn(system, messages);
   if (system.includes("ficou um tempo fora")) return posts(system, true);

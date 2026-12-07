@@ -45,11 +45,11 @@ export default function LoginPage() {
           <span className="sr-only">Senha</span>
           <input type="password" required autoComplete="current-password" placeholder="Senha" value={password} onChange={(e) => setPassword(e.target.value)} className={inputCls} />
         </label>
-        {error && <p role="alert" className="text-[14px] text-[#f91880]">{error}</p>}
+        {error && <p role="alert" className="text-[14px] text-danger">{error}</p>}
         <button type="submit" disabled={busy} className={primaryBtn}>{busy ? "Entrando…" : "Entrar"}</button>
       </form>
-      <p className="mt-6 text-[15px] text-[#71767b]">
-        Não tem conta? <Link href="/signup" className="text-[#1d9bf0] hover:underline">Cadastre-se</Link>
+      <p className="mt-6 text-[15px] text-muted">
+        Não tem conta? <Link href="/signup" className="text-accent hover:underline">Cadastre-se</Link>
       </p>
     </AuthCard>
   );
