@@ -219,8 +219,12 @@ export async function getFeed(
       const catchup = prof.last_catchup_at ? new Date(prof.last_catchup_at as string).getTime() : null;
       catchup_due = Date.now() - seen > catchupAfterMs() && (catchup === null || catchup < seen);
     }
-    const { error: uErr } = await db.from("profiles").update({ last_seen_at: new Date().toISOString() }).eq("id", userId);
-    check(uErr, "update last_seen_at");
+    // While a catch-up is due, keep the old last_seen_at: catchUp() bumps it once the posts exist, so
+    // leaving the page mid-catch-up does not lose the "while you were away" batch.
+    if (!catchup_due) {
+      const { error: uErr } = await db.from("profiles").update({ last_seen_at: new Date().toISOString() }).eq("id", userId);
+      check(uErr, "update last_seen_at");
+    }
   }
 
   return {
@@ -805,14 +809,26 @@ const CatchupSchema = z.object({
     .default([]),
 });
 
-export async function catchUp(db: SupabaseClient, userId: string): Promise<FeedPost[]> {
+/**
+ * "While you were away" posts. markSeen = true when the learner is in the app (bumps last_seen_at);
+ * the cron passes false so an idle user gets one batch per absence, not one per cron tick.
+ */
+export async function catchUp(db: SupabaseClient, userId: string, opts: { markSeen?: boolean } = {}): Promise<FeedPost[]> {
+  const markSeen = opts.markSeen ?? true;
   const { data: prof, error: pErr } = await db.from("profiles").select("last_catchup_at").eq("id", userId).maybeSingle();
   check(pErr, "load profile");
+  const touchSeen = async () => {
+    if (markSeen) await db.from("profiles").update({ last_seen_at: new Date().toISOString() }).eq("id", userId);
+  };
   if (prof?.last_catchup_at && Date.now() - new Date(prof.last_catchup_at as string).getTime() < CATCHUP_COOLDOWN_MS) {
+    await touchSeen();
     return [];
   }
   const llm = await getUserLLM(db, userId);
-  if (!llm) return [];
+  if (!llm) {
+    await touchSeen();
+    return [];
+  }
 
   const { data: agentRows, error: aErr } = await db
     .from("agents")
@@ -856,7 +872,11 @@ export async function catchUp(db: SupabaseClient, userId: string): Promise<FeedP
     void i;
   });
   const inserted = await insertPosts(db, userId, all);
-  const { error: uErr } = await db.from("profiles").update({ last_catchup_at: new Date().toISOString() }).eq("id", userId);
+  const nowIso = new Date().toISOString();
+  const { error: uErr } = await db
+    .from("profiles")
+    .update(markSeen ? { last_catchup_at: nowIso, last_seen_at: nowIso } : { last_catchup_at: nowIso })
+    .eq("id", userId);
   check(uErr, "update last_catchup_at");
   const feed = await toFeedPosts(db, userId, inserted);
   return feed.sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -880,7 +900,7 @@ export async function runCatchupForIdleUsers(db: SupabaseClient): Promise<{ user
   let posts = 0;
   for (const p of due) {
     try {
-      const made = await catchUp(db, p.id);
+      const made = await catchUp(db, p.id, { markSeen: false });
       if (made.length > 0) {
         users++;
         posts += made.length;
