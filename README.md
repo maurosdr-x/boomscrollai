@@ -65,8 +65,9 @@ como OpenAI. No mock, respostas com "errado" viram erro, "parcial" vira parcial,
 ## Cron: posts enquanto o usuário está fora
 
 `GET /api/cron/catchup` com `Authorization: Bearer $CRON_SECRET` gera um lote de revisões/curiosidades para cada
-usuário inativo há mais de `CATCHUP_AFTER_MINUTES` (um lote por ausência). Na Vercel, por exemplo, adicione um
-`vercel.json` com `{"crons":[{"path":"/api/cron/catchup","schedule":"0 * * * *"}]}` (a Vercel envia o `CRON_SECRET` como Bearer).
+usuário inativo há mais de `CATCHUP_AFTER_MINUTES` (um lote por ausência). O `vercel.json` já agenda o cron uma vez
+por dia (11:17 UTC, limite do plano Hobby; no Pro dá para usar `0 * * * *`). A Vercel envia o `CRON_SECRET` como Bearer.
+Cada execução para de começar novos usuários após ~45s e o restante fica para a próxima.
 
 ## Segurança das chaves de API
 

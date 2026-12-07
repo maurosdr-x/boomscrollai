@@ -5,7 +5,7 @@ import { runCatchupForIdleUsers } from "@/lib/tutor/engine";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 300;
+export const maxDuration = 60; // fits Vercel Hobby; the engine stops starting users after ~45s
 
 function authorize(req: Request): void {
   const secret = process.env.CRON_SECRET;

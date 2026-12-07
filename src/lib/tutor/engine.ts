@@ -1163,7 +1163,15 @@ export async function catchUp(db: SupabaseClient, userId: string, opts: { markSe
   return feed.sort((a, b) => b.created_at.localeCompare(a.created_at));
 }
 
-export async function runCatchupForIdleUsers(db: SupabaseClient): Promise<{ users: number; posts: number }> {
+/**
+ * Cron: one "while you were away" batch per idle user. Stops starting new users once `budgetMs` is spent so
+ * the run fits the hosting function limit; the rest are picked up by the next run (oldest first).
+ */
+export async function runCatchupForIdleUsers(
+  db: SupabaseClient,
+  budgetMs = 45_000,
+): Promise<{ users: number; posts: number; remaining: number }> {
+  const started = Date.now();
   const cutoff = new Date(Date.now() - catchupAfterMs()).toISOString();
   const { data, error } = await db
     .from("profiles")
@@ -1179,7 +1187,10 @@ export async function runCatchupForIdleUsers(db: SupabaseClient): Promise<{ user
 
   let users = 0;
   let posts = 0;
+  let done = 0;
   for (const p of due) {
+    if (Date.now() - started > budgetMs) break;
+    done++;
     try {
       const made = await catchUp(db, p.id, { markSeen: false });
       if (made.length > 0) {
@@ -1190,7 +1201,7 @@ export async function runCatchupForIdleUsers(db: SupabaseClient): Promise<{ user
       console.error("[engine] cron catch-up failed:", err instanceof Error ? err.message : "unknown");
     }
   }
-  return { users, posts };
+  return { users, posts, remaining: due.length - done };
 }
 
 export type { CatchupResponse };
