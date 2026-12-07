@@ -23,3 +23,21 @@ describe("parseJSONLoose", () => {
     expect(() => parseJSONLoose("{broken")).toThrow();
   });
 });
+
+describe("normalizeMessages", () => {
+  it("prepends a user turn, merges same-role turns and ends on user", async () => {
+    const { normalizeMessages } = await import("./index");
+    const out = normalizeMessages([
+      { role: "assistant", content: "post" },
+      { role: "user", content: "a" },
+      { role: "user", content: "b" },
+      { role: "assistant", content: "q" },
+    ]);
+    expect(out.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant", "user"]);
+    expect(out[2].content).toBe("a\n\nb");
+  });
+  it("handles an empty conversation", async () => {
+    const { normalizeMessages } = await import("./index");
+    expect(normalizeMessages([]).map((m) => m.role)).toEqual(["user"]);
+  });
+});

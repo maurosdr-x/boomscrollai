@@ -43,9 +43,32 @@ export function parseJSONLoose<T>(text: string): T {
   throw new Error("Could not parse JSON from model output");
 }
 
+/**
+ * Make a conversation valid for every provider: Anthropic and Gemini require strictly alternating
+ * turns that start (and end) with the user. Threads start with the agent's post, so we prepend a
+ * user turn, merge consecutive same-role turns and make sure the last turn is the user's.
+ */
+export function normalizeMessages(messages: ChatMessage[]): ChatMessage[] {
+  const out: ChatMessage[] = [];
+  for (const m of messages) {
+    if (!m.content.trim()) continue;
+    const prev = out[out.length - 1];
+    if (prev && prev.role === m.role) prev.content += "\n\n" + m.content;
+    else out.push({ role: m.role, content: m.content });
+  }
+  if (out.length === 0 || out[0].role !== "user") {
+    out.unshift({ role: "user", content: "(Início da conversa. Siga as instruções do sistema.)" });
+  }
+  if (out[out.length - 1].role !== "user") {
+    out.push({ role: "user", content: "(Continue seguindo as instruções do sistema.)" });
+  }
+  return out;
+}
+
 export function bindLLM(providerId: ProviderId, apiKey: string, model: string): BoundLLM {
   const provider = getProvider(providerId);
-  const complete = (opts: CompleteOptions) => provider.complete(apiKey, model, opts);
+  const complete = (opts: CompleteOptions) =>
+    provider.complete(apiKey, model, { ...opts, messages: normalizeMessages(opts.messages) });
   return {
     provider: providerId,
     model,
