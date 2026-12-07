@@ -6,7 +6,7 @@ The learner picks >= 3 areas, answers questions in threads, and the tutors evalu
 ## Stack
 
 - Next.js 15 (App Router, TypeScript strict, React 19), Tailwind CSS v4 (`@import "tailwindcss"` in globals.css)
-- Supabase: Auth (email + password), Postgres with RLS. Schema: `supabase/migrations/20261207000000_init.sql`
+- Supabase: Auth (email + password), Postgres with RLS. Schema: `supabase/migrations/20261207232325_init.sql`
 - LLM: bring-your-own-key. Providers are plugins (`src/lib/llm/<provider>.ts`) for OpenAI (ChatGPT), Anthropic (Claude), Google (Gemini), all via `fetch` (no SDKs)
 - API keys encrypted with a hybrid post-quantum KEM: **X-Wing (ML-KEM-768 + X25519)** from `@noble/post-quantum/hybrid.js` (`ml_kem768_x25519`) → HKDF-SHA256 → AES-256-GCM (node:crypto)
 
